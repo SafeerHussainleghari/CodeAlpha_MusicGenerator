@@ -1,0 +1,66 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Melody studio</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:940px;padding:4vh 5%;background:#f5f5ef;color:#172c29;font:16px/1.55 Arial,sans-serif}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header,footer{font: bold 12px monospace;letter-spacing:1px;padding:16px 0;border-bottom:1px solid #ccd5cd}
+header span{background:#d7edbd;padding:7px 12px;border-radius:20px}
+h1{font:normal clamp(42px,7vw,68px)/1 Georgia;letter-spacing:-2px;margin:40px 0 12px}
+p,small,footer{color:#46635c}main{margin:26px 0;background:white;padding:clamp(16px,4vw,32px);border:1px solid #dbe0db;border-radius:22px;box-shadow:0 10px 28px #17342b09}
+input,button,textarea,select{font:inherit;padding:12px;border:1px solid #c7d4cc;border-radius:12px;background:white;color:inherit;max-width:100%}
+button{cursor:pointer;font-weight:bold}button:hover{border-color:#16806a}button.primary{background:#15594e;color:white;padding-inline:24px}button:disabled{opacity:.55}
+textarea,output{display:block;width:100%;min-height:145px;white-space:pre-wrap;overflow-wrap:anywhere;margin:16px 0;padding:16px;font-size:19px}
+output,.bot{background:#eef5e9;border-radius:12px}label{font-weight:bold;font-size:14px}select{display:block;width:100%}
+label,input{flex:1;min-width:100px}#error{color:#982d18}footer{border:none;letter-spacing:0}
+#log{height:285px;overflow:auto}.bot,.user{padding:12px 16px;margin:8px 0;max-width:85%;overflow-wrap:anywhere}.user{margin-left:auto;background:#15594e;color:white;border-radius:12px}
+#log small{display:block;margin-top:8px}.chips button{font-size:13px;padding:7px 10px;margin:4px 0 14px}
+#roll{display:flex;height:165px;background:repeating-linear-gradient(#163932 0 12px,#23433b 12px 13px);border-radius:14px;padding:12px;gap:2px;margin:22px 0;align-items:flex-end}i{flex:1;background:#ceef9f;height:7px;border-radius:4px}
+a{color:#15594e;font-weight:bold}
+</style><header>CODEALPHA &nbsp; / &nbsp; AI LAB <span>TASK 03</span></header>
+<h1>Melody studio</h1><p>Generate a piano melody. Higher variation makes less predictable notes more likely.</p><main><div class="row"><label>Variation<select id="temp"><option value=".8">Low</option><option selected value="1.25">Medium</option><option value="1.8">High</option></select></label>
+<label>Notes<select id="length"><option>16</option><option selected>32</option><option>64</option></select></label>
+<label>Tempo (BPM)<input id="bpm" type="number" min="60" max="180" value="108"></label>
+<label>Seed<input id="seed" type="number" min="0" max="999999" value="42"></label></div>
+<div id="roll" aria-label="Pitch by note"></div><div class="row"><button id="go" class="primary">Generate</button><button id="random">New seed</button><button id="play" disabled>Play</button><button id="stop">Stop</button><a id="save" hidden>Save MIDI</a></div>
+<p id="status" role="status"></p><small>The same seed and variation repeat the melody. Press Generate after changing settings.</small><div id="error" role="alert"></div></main>
+<footer>SAFEER HUSSAIN <span>TWO-LAYER RNN / MIDI</span></footer>
+<script>
+const $=id=>document.getElementById(id)
+async function run(data,done){
+ $('error').textContent=''
+ const button=$('go'), title=button.textContent
+ button.disabled=true;button.textContent='Working…'
+ try{
+ const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+ const result=await r.json()
+ if(!r.ok)throw Error(result.error)
+ done(result)
+ }catch(e){$('error').textContent=e.message}
+ finally{button.disabled=false;button.textContent=title}
+}
+let ctx,track
+function stop(){if(ctx){ctx.close();ctx=null}}
+$('stop').onclick=stop
+$('go').onclick=()=>{
+ stop()
+ const d=Object.fromEntries(['temp','length','bpm','seed'].map(k=>[k,$(k).value]))
+ run(d,r=>{
+ track=r;$('roll').replaceChildren()
+ r.notes.forEach(n=>{let bar=document.createElement('i');bar.style.marginBottom=(n-60)*6+'px';bar.title='MIDI '+n;$('roll').append(bar)})
+ $('save').href='data:audio/midi;base64,'+r.file;$('save').download='melody-'+d.seed+'.mid'
+ $('save').hidden=false;$('play').disabled=false
+ $('status').textContent=r.notes.length+' notes · '+r.bpm+' BPM · seed '+d.seed+' · variation '+d.temp
+ })
+}
+$('random').onclick=()=>{$('seed').value=Math.floor(Math.random()*1000000);$('go').click()}
+$('play').onclick=()=>{
+ stop();ctx=new AudioContext();let start=ctx.currentTime+.04
+ track.notes.forEach((n,i)=>{
+ let t=start+i*30/track.bpm,o=ctx.createOscillator(),g=ctx.createGain()
+ o.frequency.value=440*Math.pow(2,(n-69)/12);o.type='triangle'
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(i%4?.13:.18,t+.012)
+ g.gain.exponentialRampToValueAtTime(.0001,t+.43)
+ o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.45)
+ })
+}
+$('go').click()
+</script></html>
